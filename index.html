@@ -521,6 +521,42 @@
     margin-top: 14px;
     line-height: 1.5;
   }
+  /* Ley 21.719: consentimiento explícito con casilla obligatoria desmarcada por default. */
+  .consent {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    margin-top: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--gold-bg);
+  }
+  .consent input[type="checkbox"] {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+    accent-color: var(--gold-dark);
+    cursor: pointer;
+  }
+  .consent label {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text);
+    cursor: pointer;
+    margin: 0;
+  }
+  .consent a {
+    color: var(--gold-dark);
+    text-decoration: underline;
+    font-weight: 600;
+  }
+  .btn-primary[disabled] {
+    opacity: .45;
+    cursor: not-allowed;
+    filter: grayscale(.3);
+  }
 
   /* Final / agenda */
   .final {
@@ -716,11 +752,19 @@
           <label for="website">No llenar este campo</label>
           <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
         </div>
-        <button class="btn-primary" type="submit" style="margin-top:8px">
+        <!-- Ley 21.719: consentimiento explícito. Casilla OBLIGATORIA desmarcada por default. -->
+        <div class="consent">
+          <input type="checkbox" id="consentCheck" required
+                 oninvalid="this.setCustomValidity('Para continuar debes aceptar el tratamiento de tus datos.')"
+                 oninput="this.setCustomValidity(''); document.getElementById('submitLeadBtn').disabled = !this.checked;" />
+          <label for="consentCheck">
+            Autorizo a Casa Brockers a tratar mi nombre y teléfono para contactarme por WhatsApp sobre mi primera vivienda, según la <a href="/privacidad/" target="_blank" rel="noopener">Política de Privacidad</a>. Puedo revocar esta autorización escribiendo al mismo canal.
+          </label>
+        </div>
+        <button id="submitLeadBtn" class="btn-primary" type="submit" style="margin-top:8px" disabled>
           Finalizar evaluación
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
         </button>
-        <p class="privacy">Al enviar aceptas ser contactado por Casa Brockers. Tus datos están protegidos.</p>
       </form>
     </div>
   </section>
@@ -750,10 +794,13 @@
   // ===== CONFIG =====
   // Editar estas variables con tus datos reales antes de publicar.
   const CONFIG = {
-    whatsappNumber: "56966729715", // número Casa Brockers
+    whatsappNumber: "56966729715", // número Casa Brockers (actualizado 23-sep-2026)
     // URL del Google Apps Script que recibe el lead y lo envía a Vambe + Sheets.
     // Se obtiene al publicar el Apps Script como "Aplicación web" (Implementar → Cualquier persona).
-    webhookUrl: "https://script.google.com/macros/s/AKfycbyu1DrAV3yO99zYLwwk8BmF03A01uzjG9TpDjtdzAici8FQsOpvNjRYdraNzK0UrpsHaA/exec"
+    webhookUrl: "https://script.google.com/macros/s/AKfycbyu1DrAV3yO99zYLwwk8BmF03A01uzjG9TpDjtdzAici8FQsOpvNjRYdraNzK0UrpsHaA/exec",
+    // Ley 21.719: si cambia la política o el texto del consentimiento, SUBIR ESTE VALOR.
+    // La fecha + versión se guardan en el payload y en la Sheet para auditoría.
+    versionConsentimiento: "cb-v1-2026-12-01"
   };
 
   // ===== SVG ILLUSTRATIONS =====
@@ -900,7 +947,8 @@
         { label: "18 a 25 años", value: "18-25", score: 1 },
         { label: "26 a 40 años", value: "26-40", score: 2 },
         { label: "41 a 57 años", value: "41-57", score: 1 },
-        { label: "58 a 67 años", value: "58-67", score: 1 },        { label: "68 años o más", value: "68+", score: 0 }
+        { label: "58 a 67 años", value: "58-67", score: 1 },
+        { label: "68 años o más", value: "68+", score: 0 }
       ]
     },
     {
@@ -1190,6 +1238,14 @@
   async function submitLead(ev) {
     ev.preventDefault();
 
+    // 0) Ley 21.719: sin consentimiento explícito marcado, no hay envío.
+    // El atributo `required` del checkbox ya lo bloquea, pero dejamos guardia dura también.
+    const consentChk = document.getElementById("consentCheck");
+    if (!consentChk || !consentChk.checked) {
+      alert("Para continuar necesitamos tu autorización para tratar tus datos.");
+      return;
+    }
+
     // 1) Honeypot: si el campo oculto está lleno, es un bot (los humanos no lo ven).
     // Esto sí lo bloqueamos porque solo los bots automáticos llenan campos invisibles.
     const honeypot = document.getElementById("website");
@@ -1220,7 +1276,10 @@
       motivo_sospecha: [
         flagTiempoRapido ? "tiempo_rapido(" + elapsedMs + "ms)" : null,
         flagPhoneSospechoso ? "telefono_patron" : null
-      ].filter(Boolean).join(",")
+      ].filter(Boolean).join(","),
+      // Ley 21.719: prueba del consentimiento explícito.
+      consentimiento_version: CONFIG.versionConsentimiento,
+      consentimiento_fecha: new Date().toISOString()
     };
     state.contact = Object.assign({}, state.contact, data);
 
